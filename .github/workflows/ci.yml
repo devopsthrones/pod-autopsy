@@ -1,0 +1,46 @@
+name: Test and build container
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Test the application
+        run: |
+          go test -race ./...
+          go vet ./...
+          node --check web/app.js
+      - name: Build the container
+        run: docker build --tag pod-autopsy:ci .
+      - name: Smoke-test the container
+        run: |
+          docker run --detach --name pod-autopsy-ci --publish 127.0.0.1:8080:8080 pod-autopsy:ci
+          trap 'docker logs pod-autopsy-ci; docker rm --force pod-autopsy-ci' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --max-time 3 \
+            http://127.0.0.1:8080/api/demo | jq --exit-status '.demo == true and (.containers | length > 0)'
+          curl --fail --silent --show-error --max-time 3 http://127.0.0.1:8080/ | grep 'Pod Autopsy'
+          test "$(docker exec pod-autopsy-ci id -u)" -eq 10001
+          docker exec pod-autopsy-ci kubectl version --client
