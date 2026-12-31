@@ -1,0 +1,18 @@
+# Local build artifacts
+/pod-autopsy
+/pod-autopsy.exe
+/dist/
+*.test
+coverage.out
+
+# Local IDE and OS files
+.DS_Store
+.idea/
+.vscode/
+
+# Never commit local Kubernetes credentials or environment overrides
+.env
+.env.*
+.kube/
+kubeconfig
+*.kubeconfig

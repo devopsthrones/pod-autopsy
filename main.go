@@ -1,0 +1,136 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
+)
+
+//go:embed web/*
+var assets embed.FS
+
+type runner func(context.Context, ...string) ([]byte, error)
+
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+func validPod(name string) bool {
+	if len(name) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(name, ".") {
+		if len(label) > 63 || !dnsLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
+}
+
+func kubectl(kubeContext string) runner {
+	return func(ctx context.Context, args ...string) ([]byte, error) {
+		if kubeContext != "" {
+			args = append([]string{"--context=" + kubeContext}, args...)
+		}
+		cmd := exec.CommandContext(ctx, "kubectl", args...)
+		cmd.WaitDelay = 2 * time.Second
+		out, err := cmd.Output()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			if detail := strings.TrimSpace(string(exit.Stderr)); detail != "" {
+				return nil, fmt.Errorf("kubectl: %s", detail)
+			}
+		}
+		return out, err
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(value); err != nil {
+		log.Printf("write response: %v", err)
+	}
+}
+
+func handler(host string, run runner) http.Handler {
+	web, err := fs.Sub(assets, "web")
+	if err != nil {
+		panic(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /", http.FileServerFS(web))
+	mux.HandleFunc("GET /api/demo", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, demoReport())
+	})
+	mux.HandleFunc("GET /api/autopsy", func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		namespace, name := query.Get("namespace"), query.Get("pod")
+		if len(namespace) > 63 || !dnsLabel.MatchString(namespace) || !validPod(name) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Enter a valid Kubernetes namespace and pod name."})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		result, err := inspect(ctx, run, namespace, name, query.Get("logs") == "true")
+		if err != nil {
+			status := http.StatusBadGateway
+			if errors.Is(err, context.DeadlineExceeded) {
+				status = http.StatusGatewayTimeout
+			}
+			writeJSON(w, status, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		if r.Host != host {
+			http.Error(w, "Unexpected Host header", http.StatusForbidden)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			site, origin := r.Header.Get("Sec-Fetch-Site"), r.Header.Get("Origin")
+			if (site != "" && site != "same-origin" && site != "none") || (origin != "" && origin != "http://"+host) {
+				http.Error(w, "Cross-origin request denied", http.StatusForbidden)
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func main() {
+	port := flag.Int("port", 8080, "loopback HTTP port (0 picks an available port)")
+	kubeContext := flag.String("context", "", "kubectl context (defaults to the active context)")
+	flag.Parse()
+
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", *port))
+	if err != nil {
+		log.Fatal(err)
+	}
+	host := listener.Addr().String()
+	server := &http.Server{
+		Handler:           handler(host, kubectl(*kubeContext)),
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	log.Printf("Pod Autopsy is listening at http://%s", host)
+	log.Fatal(server.Serve(listener))
+}

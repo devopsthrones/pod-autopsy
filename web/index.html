@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="description" content="Explain Kubernetes container restarts with a clear evidence timeline.">
+    <title>Pod Autopsy | Kubernetes restart diagnostics</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/"><span class="mark" aria-hidden="true">PA</span> Pod Autopsy</a>
+        <span class="local"><span aria-hidden="true"></span> Local · Read-only</span>
+      </div>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="heading">
+        <p class="eyebrow">KUBERNETES RESTART DIAGNOSTICS</p>
+        <h1 id="heading">Find out why your<br class="desktop"> pod <span>restarted.</span></h1>
+        <p class="intro">See container status, Kubernetes events, and previous logs in one evidence report.</p>
+      </section>
+
+      <section class="panel query" aria-labelledby="query-heading">
+        <h2 id="query-heading">Inspect a pod</h2>
+        <p class="muted">Live inspections use the server’s kubectl context.</p>
+        <form id="query" action="/">
+          <div class="fields">
+            <label for="namespace">Namespace
+              <input id="namespace" name="namespace" value="default" required maxlength="63" spellcheck="false" autocapitalize="none">
+            </label>
+            <label for="pod">Pod name
+              <input id="pod" name="pod" placeholder="e.g. checkout-7c9f8b" required maxlength="253" spellcheck="false" autocapitalize="none">
+            </label>
+            <button type="submit">Run autopsy <span aria-hidden="true">→</span></button>
+          </div>
+          <div class="form-footer">
+            <label class="checkbox"><input type="checkbox" id="logs" name="logs"> Include previous logs</label>
+            <button id="demo" class="secondary" type="button">Load sample report</button>
+          </div>
+        </form>
+      </section>
+
+      <p id="status" class="status" role="status"></p>
+      <p id="error" class="status error" role="alert" hidden></p>
+      <section id="report" aria-labelledby="report-title" hidden>
+        <div class="report-header">
+          <div>
+            <p class="eyebrow" id="source"></p>
+            <h2 id="report-title"></h2>
+            <p class="muted" id="metadata"></p>
+          </div>
+          <span class="badge phase" id="phase"></span>
+        </div>
+        <ul id="warnings" class="warnings" hidden></ul>
+        <div class="report-grid">
+          <section class="panel results" aria-labelledby="containers-heading">
+            <h3 id="containers-heading">Containers</h3>
+            <div id="containers"></div>
+          </section>
+          <section class="panel results" aria-labelledby="timeline-heading">
+            <h3 id="timeline-heading">Evidence timeline</h3>
+            <p class="muted caption">Newest first · times in UTC</p>
+            <ol id="timeline" class="timeline"></ol>
+          </section>
+        </div>
+      </section>
+    </main>
+    <footer>Evidence reported by Kubernetes. A missing event does not rule out a cause.</footer>
+  </body>
+</html>
