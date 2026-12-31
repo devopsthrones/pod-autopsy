@@ -33,6 +33,8 @@ jobs:
           go test -race ./...
           go vet ./...
           node --check web/app.js
+      - name: Build the static demo
+        run: sh scripts/build-pages.sh
       - name: Build the container
         run: docker build --tag pod-autopsy:ci .
       - name: Smoke-test the container

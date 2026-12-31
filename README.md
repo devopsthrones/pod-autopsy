@@ -2,6 +2,8 @@
 
 Pod Autopsy is a local, read-only web app for answering **why did this Kubernetes container restart?** It combines pod status, events, and optional previous logs in one evidence report.
 
+**[Try the interactive demo](https://devopsthrones.github.io/pod-autopsy/)** — explore an OOM kill, a failed liveness probe, and an image pull failure using synthetic data. No cluster or installation required.
+
 - See app, init, and ephemeral container status and restart counts.
 - Separate current startup blockers from earlier terminations. For example, see why an image pull is blocked even if the container has never restarted.
 - Distinguish an `OOMKilled` status from an exit code of `137` with no corroborating evidence.
@@ -78,6 +80,8 @@ go vet ./...
 ```
 
 The UI is plain HTML, CSS, and JavaScript. No package install or separate frontend build is needed. For a local preview without production access, use the sample report.
+
+The public demo reuses the dashboard, but swaps live inspection for static scenarios. Run `sh scripts/build-pages.sh` to assemble it in `dist/pages`. Serve that directory over HTTP to preview it. GitHub Pages must use **GitHub Actions** as its deployment source; the demo workflow publishes only the assembled static files from `main`.
 
 ## License
 

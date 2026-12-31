@@ -1,0 +1,78 @@
+{
+  "oom": {
+    "pod": "checkout-demo",
+    "namespace": "demo",
+    "node": "demo-worker",
+    "phase": "Running",
+    "demo": true,
+    "containers": [
+      {
+        "name": "checkout",
+        "kind": "app",
+        "state": "Waiting",
+        "restarts": 3,
+        "confidence": "confirmed",
+        "diagnosis": "Kubernetes reports an out-of-memory kill.",
+        "waiting": { "reason": "CrashLoopBackOff", "message": "Back-off restarting failed container checkout." },
+        "nextStep": "Compare peak memory usage with the container limit. Check for a memory spike or leak before raising the limit.",
+        "termination": { "reason": "OOMKilled", "exitCode": 137, "finishedAt": "2026-01-15T09:04:00Z" }
+      }
+    ],
+    "timeline": [
+      { "at": "2026-01-15T09:04:02Z", "title": "BackOff", "detail": "Back-off restarting failed container checkout.", "level": "warning", "count": 3 },
+      { "at": "2026-01-15T09:04:00Z", "title": "checkout terminated", "detail": "OOMKilled · exit code 137", "level": "confirmed" },
+      { "at": "2026-01-15T09:01:00Z", "title": "Started", "detail": "Started container checkout.", "level": "info" }
+    ],
+    "warnings": []
+  },
+  "probe": {
+    "pod": "metrics-demo",
+    "namespace": "demo",
+    "node": "demo-worker",
+    "phase": "Running",
+    "demo": true,
+    "containers": [
+      {
+        "name": "metrics",
+        "kind": "app",
+        "state": "Running",
+        "restarts": 1,
+        "confidence": "likely",
+        "diagnosis": "A matching liveness probe restart event is close to this termination.",
+        "termination": { "reason": "Error", "exitCode": 143, "finishedAt": "2026-01-15T10:08:04Z" }
+      }
+    ],
+    "timeline": [
+      { "at": "2026-01-15T10:08:06Z", "title": "Started", "detail": "Started container metrics.", "level": "info" },
+      { "at": "2026-01-15T10:08:04Z", "title": "metrics terminated", "detail": "Error · exit code 143", "level": "likely" },
+      { "at": "2026-01-15T10:08:02Z", "title": "Killing", "detail": "Container metrics failed liveness probe, will be restarted", "level": "info" },
+      { "at": "2026-01-15T10:08:01Z", "title": "Unhealthy", "detail": "Liveness probe failed: HTTP probe returned status code 503.", "level": "warning", "count": 3 }
+    ],
+    "warnings": []
+  },
+  "image": {
+    "pod": "worker-demo",
+    "namespace": "demo",
+    "node": "demo-worker",
+    "phase": "Pending",
+    "demo": true,
+    "containers": [
+      {
+        "name": "worker",
+        "kind": "app",
+        "state": "Waiting",
+        "restarts": 0,
+        "confidence": "unknown",
+        "diagnosis": "No termination recorded.",
+        "waiting": { "reason": "ImagePullBackOff", "message": "Back-off pulling image example.invalid/worker:missing." },
+        "nextStep": "Check the image name and tag, registry access, and image pull secrets."
+      }
+    ],
+    "timeline": [
+      { "at": "2026-01-15T11:03:30Z", "title": "BackOff", "detail": "Back-off pulling image example.invalid/worker:missing.", "level": "warning", "count": 2 },
+      { "at": "2026-01-15T11:03:00Z", "title": "Failed", "detail": "Failed to pull image example.invalid/worker:missing.", "level": "warning" },
+      { "at": "2026-01-15T11:02:57Z", "title": "Scheduled", "detail": "Assigned worker-demo to demo-worker.", "level": "info" }
+    ],
+    "warnings": []
+  }
+}
