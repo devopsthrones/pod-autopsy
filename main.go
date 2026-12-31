@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -23,6 +24,10 @@ var assets embed.FS
 type runner func(context.Context, ...string) ([]byte, error)
 
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+func validNamespace(name string) bool {
+	return len(name) <= 63 && dnsLabel.MatchString(name)
+}
 
 func validPod(name string) bool {
 	if len(name) > 253 {
@@ -65,6 +70,29 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	}
 }
 
+func writeClusterError(w http.ResponseWriter, err error) {
+	status := http.StatusBadGateway
+	if errors.Is(err, context.DeadlineExceeded) {
+		status = http.StatusGatewayTimeout
+	}
+	writeJSON(w, status, map[string]string{"error": err.Error()})
+}
+
+func listPodNames(ctx context.Context, run runner, namespace string) ([]string, error) {
+	data, err := run(ctx, "get", "pods", "--namespace="+namespace, "--output=custom-columns=NAME:.metadata.name", "--no-headers")
+	if err != nil {
+		return nil, fmt.Errorf("list pods in %s: %w", namespace, err)
+	}
+	names := strings.Fields(string(data))
+	for _, name := range names {
+		if !validPod(name) {
+			return nil, fmt.Errorf("list pods in %s: unexpected kubectl output", namespace)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
 func handler(host string, run runner) http.Handler {
 	web, err := fs.Sub(assets, "web")
 	if err != nil {
@@ -75,10 +103,25 @@ func handler(host string, run runner) http.Handler {
 	mux.HandleFunc("GET /api/demo", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, demoReport())
 	})
+	mux.HandleFunc("GET /api/pods", func(w http.ResponseWriter, r *http.Request) {
+		namespace := r.URL.Query().Get("namespace")
+		if !validNamespace(namespace) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Enter a valid Kubernetes namespace."})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		names, err := listPodNames(ctx, run, namespace)
+		if err != nil {
+			writeClusterError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string][]string{"pods": names})
+	})
 	mux.HandleFunc("GET /api/autopsy", func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		namespace, name := query.Get("namespace"), query.Get("pod")
-		if len(namespace) > 63 || !dnsLabel.MatchString(namespace) || !validPod(name) {
+		if !validNamespace(namespace) || !validPod(name) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Enter a valid Kubernetes namespace and pod name."})
 			return
 		}
@@ -86,11 +129,7 @@ func handler(host string, run runner) http.Handler {
 		defer cancel()
 		result, err := inspect(ctx, run, namespace, name, query.Get("logs") == "true")
 		if err != nil {
-			status := http.StatusBadGateway
-			if errors.Is(err, context.DeadlineExceeded) {
-				status = http.StatusGatewayTimeout
-			}
-			writeJSON(w, status, map[string]string{"error": err.Error()})
+			writeClusterError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, result)

@@ -38,11 +38,14 @@ type containerStatus struct {
 }
 
 type state struct {
-	Waiting *struct {
-		Reason string `json:"reason"`
-	} `json:"waiting"`
+	Waiting    *waiting     `json:"waiting"`
 	Running    *struct{}    `json:"running"`
 	Terminated *termination `json:"terminated"`
+}
+
+type waiting struct {
+	Reason  string `json:"reason,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 type termination struct {
@@ -73,6 +76,8 @@ type containerReport struct {
 	Restarts     int          `json:"restarts"`
 	Diagnosis    string       `json:"diagnosis"`
 	Confidence   string       `json:"confidence"`
+	Waiting      *waiting     `json:"waiting,omitempty"`
+	NextStep     string       `json:"nextStep,omitempty"`
 	Termination  *termination `json:"termination,omitempty"`
 	PreviousLogs *string      `json:"previousLogs,omitempty"`
 }
@@ -225,9 +230,8 @@ func summarize(status containerStatus, kind string, events []event) containerRep
 		c.State = "Terminated"
 	case status.State.Waiting != nil:
 		c.State = "Waiting"
-		if status.State.Waiting.Reason != "" {
-			c.State += " · " + status.State.Waiting.Reason
-		}
+		c.Waiting = status.State.Waiting
+		c.NextStep = waitingNextStep(c.Waiting.Reason)
 	case status.State.Running != nil:
 		c.State = "Running"
 	}
@@ -271,6 +275,21 @@ func summarize(status containerStatus, kind string, events []event) containerRep
 	return c
 }
 
+func waitingNextStep(reason string) string {
+	switch reason {
+	case "ErrImagePull", "ImagePullBackOff", "InvalidImageName":
+		return "Check the image name and tag, registry access, and image pull secrets."
+	case "CrashLoopBackOff":
+		return "Check the last termination and previous logs. Backoff delays the next restart; it is not the cause."
+	case "CreateContainerConfigError":
+		return "Check that the referenced Secrets, ConfigMaps, and keys exist in this namespace."
+	case "ContainerCreating", "PodInitializing":
+		return "If the wait persists, check pod events for volume, sandbox, or init-container failures."
+	default:
+		return ""
+	}
+}
+
 func demoReport() report {
 	finished := time.Now().UTC().Truncate(time.Second).Add(-90 * time.Second)
 	var p pod
@@ -278,7 +297,7 @@ func demoReport() report {
 	p.Spec.Node, p.Status.Phase = "demo-worker", "Running"
 	exit := 137
 	p.Status.Normal = []containerStatus{
-		{Name: "checkout", RestartCount: 3, State: state{Running: &struct{}{}},
+		{Name: "checkout", RestartCount: 3, State: state{Waiting: &waiting{Reason: "CrashLoopBackOff", Message: "Back-off restarting failed container checkout"}},
 			LastState: state{Terminated: &termination{Reason: "OOMKilled", ExitCode: &exit, Finished: finished}}},
 		{Name: "metrics", RestartCount: 1, State: state{Running: &struct{}{}},
 			LastState: state{Terminated: &termination{Reason: "Error", ExitCode: &exit, Finished: finished.Add(-20 * time.Second)}}},

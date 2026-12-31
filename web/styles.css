@@ -64,8 +64,11 @@ h1 span { color: var(--accent); }
 .caption { font-size: .8rem; margin-top: .25rem; }
 .container { border-top: 1px solid var(--line); margin-top: .9rem; padding-top: .9rem; }
 .container-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem; }
-.container h4, .details, .diagnosis, .event-detail, .warnings, #metadata, #error { overflow-wrap: anywhere; }
-.details, .diagnosis, .event-detail { margin-top: .35rem; line-height: 1.5; font-size: .9rem; }
+.container h4, .details, .diagnosis, .event-detail, .waiting, .warnings, #metadata, #error, #browse-status { overflow-wrap: anywhere; }
+.details, .diagnosis, .event-detail, .waiting p { margin-top: .35rem; line-height: 1.5; font-size: .9rem; }
+.waiting { margin-block: .65rem; border-left: 2px solid var(--warn); background: #32291e; border-radius: .35rem; padding: .6rem .75rem; }
+.waiting strong { color: var(--warn); font-size: .86rem; }
+.waiting p { color: var(--muted); }
 .container details { margin-top: .75rem; }
 .container summary { cursor: pointer; color: var(--accent); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border-radius: .55rem; padding: .8rem; max-height: 16rem; overflow: auto; }

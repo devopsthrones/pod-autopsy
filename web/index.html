@@ -32,14 +32,17 @@
               <input id="namespace" name="namespace" value="default" required maxlength="63" spellcheck="false" autocapitalize="none">
             </label>
             <label for="pod">Pod name
-              <input id="pod" name="pod" placeholder="e.g. checkout-7c9f8b" required maxlength="253" spellcheck="false" autocapitalize="none">
+              <input id="pod" name="pod" list="pod-names" placeholder="e.g. checkout-7c9f8b" required maxlength="253" spellcheck="false" autocapitalize="none" aria-describedby="browse-status">
             </label>
+            <datalist id="pod-names"></datalist>
             <button type="submit">Run autopsy <span aria-hidden="true">→</span></button>
           </div>
           <div class="form-footer">
             <label class="checkbox"><input type="checkbox" id="logs" name="logs"> Include previous logs</label>
+            <button id="browse" class="secondary" type="button">Find pods</button>
             <button id="demo" class="secondary" type="button">Load sample report</button>
           </div>
+          <p id="browse-status" class="status caption" role="status"></p>
         </form>
       </section>
 

@@ -3,10 +3,16 @@
 const byId = (id) => document.getElementById(id);
 const form = byId("query");
 const demoButton = byId("demo");
+const browseButton = byId("browse");
+const browseStatus = byId("browse-status");
+const namespaceInput = byId("namespace");
+const podInput = byId("pod");
+const podNames = byId("pod-names");
 const submitButton = form.querySelector('button[type="submit"]');
 const report = byId("report");
 const status = byId("status");
 const error = byId("error");
+let browseRequest;
 
 function element(tag, text, style) {
   const node = document.createElement(tag);
@@ -23,16 +29,22 @@ function renderContainer(container) {
     element("span", container.confidence, `badge ${container.confidence}`),
   );
   const details = [container.kind, container.state, `${container.restarts} restart(s)`];
+  card.append(head, element("p", details.join(" · "), "muted details"));
+  if (container.waiting?.reason || container.waiting?.message || container.nextStep) {
+    const waiting = element("div", undefined, "waiting");
+    waiting.append(element("strong", container.waiting.reason || "Current wait"));
+    if (container.waiting.message) waiting.append(element("p", container.waiting.message));
+    if (container.nextStep) waiting.append(element("p", container.nextStep));
+    card.append(waiting);
+  }
+  const termination = [];
   if (container.termination) {
     const { reason, exitCode } = container.termination;
-    if (reason) details.push(`Last termination: ${reason}`);
-    if (exitCode !== undefined) details.push(`exit ${exitCode}`);
+    if (reason) termination.push(reason);
+    if (exitCode !== undefined) termination.push(`exit ${exitCode}`);
   }
-  card.append(
-    head,
-    element("p", details.join(" · "), "muted details"),
-    element("p", container.diagnosis, "diagnosis"),
-  );
+  if (termination.length) card.append(element("p", `Last termination: ${termination.join(" · ")}`, "muted details"));
+  card.append(element("p", container.diagnosis, "diagnosis"));
   if (container.previousLogs !== undefined) {
     const logs = element("details");
     logs.append(
@@ -73,6 +85,58 @@ function render(data) {
   report.hidden = false;
 }
 
+async function fetchJSON(url, signal) {
+  const response = await fetch(url, { headers: { Accept: "application/json" }, signal });
+  if (!response.headers.get("Content-Type")?.includes("application/json")) {
+    throw new Error(`Unexpected server response (HTTP ${response.status}).`);
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+
+function clearPodSuggestions() {
+  browseRequest?.abort();
+  browseRequest = undefined;
+  browseButton.disabled = false;
+  podNames.replaceChildren();
+  browseStatus.textContent = "";
+  browseStatus.classList.remove("error");
+}
+
+async function browsePods() {
+  if (!namespaceInput.reportValidity()) return;
+  clearPodSuggestions();
+  const request = new AbortController();
+  browseRequest = request;
+  browseButton.disabled = true;
+  browseStatus.textContent = "Finding pods…";
+  try {
+    const query = new URLSearchParams({ namespace: namespaceInput.value.trim() });
+    const { pods } = await fetchJSON(`/api/pods?${query}`, request.signal);
+    if (browseRequest !== request) return;
+    const options = document.createDocumentFragment();
+    for (const name of pods) {
+      const option = element("option");
+      option.value = name;
+      options.append(option);
+    }
+    podNames.replaceChildren(options);
+    browseStatus.textContent = pods.length
+      ? `${pods.length} pod(s) found. Use the Pod name field to see suggestions or type a name.`
+      : "No pods found in this namespace. You can still enter a pod name manually.";
+  } catch (failure) {
+    if (browseRequest !== request) return;
+    browseStatus.classList.add("error");
+    browseStatus.textContent = `Could not list pods: ${failure.message} You can still enter a pod name manually.`;
+  } finally {
+    if (browseRequest === request) {
+      browseRequest = undefined;
+      browseButton.disabled = false;
+    }
+  }
+}
+
 async function load(url, message) {
   submitButton.disabled = true;
   demoButton.disabled = true;
@@ -81,12 +145,7 @@ async function load(url, message) {
   report.hidden = true;
   status.textContent = message;
   try {
-    const response = await fetch(url, { headers: { Accept: "application/json" } });
-    if (!response.headers.get("Content-Type")?.includes("application/json")) {
-      throw new Error(`Unexpected server response (HTTP ${response.status}).`);
-    }
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    const data = await fetchJSON(url);
     render(data);
     status.textContent = data.demo ? "Sample report loaded." : "Live report loaded.";
   } catch (failure) {
@@ -103,12 +162,14 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (submitButton.disabled) return;
   const query = new URLSearchParams({
-    namespace: byId("namespace").value.trim(),
-    pod: byId("pod").value.trim(),
+    namespace: namespaceInput.value.trim(),
+    pod: podInput.value.trim(),
     logs: String(byId("logs").checked),
   });
   load(`/api/autopsy?${query}`, "Waiting for Kubernetes evidence…");
 });
 
+namespaceInput.addEventListener("input", clearPodSuggestions);
+browseButton.addEventListener("click", browsePods);
 demoButton.addEventListener("click", () => load("/api/demo", "Loading sample report…"));
 load("/api/demo", "Loading sample report…");
