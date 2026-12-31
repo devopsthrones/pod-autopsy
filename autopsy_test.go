@@ -40,12 +40,22 @@ func TestDiagnosisRequiresEvidence(t *testing.T) {
 	}
 }
 
+func TestImagePullWaitingDoesNotImplyRestart(t *testing.T) {
+	got := summarize(containerStatus{Name: "api", State: state{Waiting: &waiting{
+		Reason: "ImagePullBackOff", Message: "Pull failed: registry denied access",
+	}}}, "app", nil)
+	if got.Waiting == nil || got.Waiting.Message != "Pull failed: registry denied access" ||
+		!strings.Contains(got.NextStep, "image pull secrets") || got.Termination != nil || got.Restarts != 0 {
+		t.Fatalf("unexpected image pull report: %+v", got)
+	}
+}
+
 func TestLiveReport(t *testing.T) {
 	const podJSON = `{
 	  "metadata":{"name":"api-1","namespace":"default","uid":"abc","creationTimestamp":"2026-01-02T11:00:00Z"},
 	  "spec":{"nodeName":"worker-1"},
 	  "status":{"phase":"Running",
-	    "containerStatuses":[{"name":"api","restartCount":1,"state":{"waiting":{"reason":"CrashLoopBackOff"}},
+	    "containerStatuses":[{"name":"api","restartCount":1,"state":{"waiting":{"reason":"CrashLoopBackOff","message":"Restart delayed"}},
 	      "lastState":{"terminated":{"reason":"OOMKilled","exitCode":137,"finishedAt":"2026-01-02T11:30:00Z"}}}],
 	    "initContainerStatuses":[{"name":"setup","restartCount":0,
 	      "state":{"terminated":{"reason":"Completed","exitCode":0,"finishedAt":"2026-01-02T11:01:00Z"}}}]
@@ -86,6 +96,11 @@ func TestLiveReport(t *testing.T) {
 			if got.Containers[0].Confidence != "confirmed" || got.Containers[1].Kind != "init" || got.Containers[1].Termination.ExitCode == nil || *got.Containers[1].Termination.ExitCode != 0 {
 				t.Fatalf("unexpected containers: %+v", got.Containers)
 			}
+			api := got.Containers[0]
+			if api.Waiting == nil || api.Waiting.Reason != "CrashLoopBackOff" || api.Waiting.Message != "Restart delayed" ||
+				!strings.Contains(api.NextStep, "it is not the cause") || api.Termination == nil || api.Termination.Reason != "OOMKilled" {
+				t.Fatalf("current waiting state and last termination not reported separately: %+v", api)
+			}
 			length := 2
 			if logs {
 				length++
@@ -123,6 +138,36 @@ func TestMissingEventsAndLogsDoNotHidePodEvidence(t *testing.T) {
 		len(got.Warnings) != 2 || !strings.Contains(got.Warnings[0], "events unavailable") ||
 		!strings.Contains(got.Warnings[1], "Previous logs for api unavailable") {
 		t.Fatalf("unexpected partial report: %+v", got)
+	}
+}
+
+func TestPodSuggestions(t *testing.T) {
+	const host = "127.0.0.1:8080"
+	for _, test := range []struct {
+		name, namespace, stdout string
+		err                     error
+		status                  int
+		body                    string
+	}{
+		{"sorted within namespace", "staging", "worker-2\napi-1\n", nil, 200, `{"pods":["api-1","worker-2"]}`},
+		{"empty namespace", "staging", "", nil, 200, `{"pods":[]}`},
+		{"list forbidden", "staging", "", fmt.Errorf("forbidden"), 502, `"error":"list pods in staging: forbidden"`},
+		{"invalid namespace", "--help", "", nil, 400, `"error":"Enter a valid Kubernetes namespace."`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := handler(host, func(_ context.Context, args ...string) ([]byte, error) {
+				want := []string{"get", "pods", "--namespace=staging", "--output=custom-columns=NAME:.metadata.name", "--no-headers"}
+				if test.status == 400 || !slices.Equal(args, want) {
+					t.Fatalf("unexpected kubectl command: %v", args)
+				}
+				return []byte(test.stdout), test.err
+			})
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", "http://"+host+"/api/pods?namespace="+test.namespace, nil))
+			if w.Code != test.status || !strings.Contains(w.Body.String(), test.body) {
+				t.Fatalf("HTTP %d: %s", w.Code, w.Body)
+			}
+		})
 	}
 }
 
