@@ -158,18 +158,49 @@ async function load(url, message) {
   }
 }
 
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (submitButton.disabled) return;
-  const query = new URLSearchParams({
-    namespace: namespaceInput.value.trim(),
-    pod: podInput.value.trim(),
-    logs: String(byId("logs").checked),
+function startLocal() {
+  byId("mode-label").textContent = "Local · Read-only";
+  byId("inspect").hidden = false;
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (submitButton.disabled) return;
+    const query = new URLSearchParams({
+      namespace: namespaceInput.value.trim(),
+      pod: podInput.value.trim(),
+      logs: String(byId("logs").checked),
+    });
+    load(`/api/autopsy?${query}`, "Waiting for Kubernetes evidence…");
   });
-  load(`/api/autopsy?${query}`, "Waiting for Kubernetes evidence…");
-});
 
-namespaceInput.addEventListener("input", clearPodSuggestions);
-browseButton.addEventListener("click", browsePods);
-demoButton.addEventListener("click", () => load("/api/demo", "Loading sample report…"));
-load("/api/demo", "Loading sample report…");
+  namespaceInput.addEventListener("input", clearPodSuggestions);
+  browseButton.addEventListener("click", browsePods);
+  demoButton.addEventListener("click", () => load("/api/demo", "Loading sample report…"));
+  load("/api/demo", "Loading sample report…");
+}
+
+async function startDemo() {
+  byId("mode-label").textContent = "Interactive demo · Synthetic data";
+  byId("scenarios").hidden = false;
+  const scenario = byId("scenario");
+  status.textContent = "Loading sample incidents…";
+  try {
+    const reports = await fetchJSON("./scenarios.json");
+    const showScenario = () => {
+      render(reports[scenario.value]);
+      status.textContent = `Showing: ${scenario.selectedOptions[0].textContent}.`;
+    };
+    showScenario();
+    scenario.addEventListener("change", showScenario);
+    scenario.disabled = false;
+  } catch (failure) {
+    error.textContent = `Could not load sample incidents: ${failure.message} Reload the page to try again.`;
+    error.hidden = false;
+    status.textContent = "";
+  }
+}
+
+if (document.body.dataset.mode === "demo") {
+  startDemo();
+} else {
+  startLocal();
+}

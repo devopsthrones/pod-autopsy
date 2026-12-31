@@ -204,7 +204,7 @@ func TestEmbeddedDashboard(t *testing.T) {
 	const host = "127.0.0.1:8080"
 	h := handler(host, nil)
 	for _, asset := range []struct{ path, contentType, marker string }{
-		{"/", "text/html", `<script src="/app.js" defer>`},
+		{"/", "text/html", `<script src="./app.js" defer>`},
 		{"/app.js", "javascript", `load("/api/demo"`},
 		{"/styles.css", "text/css", "@media"},
 	} {

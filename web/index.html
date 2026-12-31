@@ -6,14 +6,14 @@
     <meta name="color-scheme" content="dark">
     <meta name="description" content="Explain Kubernetes container restarts with a clear evidence timeline.">
     <title>Pod Autopsy | Kubernetes restart diagnostics</title>
-    <link rel="stylesheet" href="/styles.css">
-    <script src="/app.js" defer></script>
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./app.js" defer></script>
   </head>
-  <body>
+  <body data-mode="local">
     <header class="topbar">
       <div class="topbar-inner">
-        <a class="brand" href="/"><span class="mark" aria-hidden="true">PA</span> Pod Autopsy</a>
-        <span class="local"><span aria-hidden="true"></span> Local · Read-only</span>
+        <a class="brand" href="./"><span class="mark" aria-hidden="true">PA</span> Pod Autopsy</a>
+        <span class="local"><span aria-hidden="true"></span> <span id="mode-label"></span></span>
       </div>
     </header>
     <main>
@@ -23,7 +23,7 @@
         <p class="intro">See container status, Kubernetes events, and previous logs in one evidence report.</p>
       </section>
 
-      <section class="panel query" aria-labelledby="query-heading">
+      <section id="inspect" class="panel query" aria-labelledby="query-heading" hidden>
         <h2 id="query-heading">Inspect a pod</h2>
         <p class="muted">Live inspections use the server’s kubectl context.</p>
         <form id="query" action="/">
@@ -44,6 +44,21 @@
           </div>
           <p id="browse-status" class="status caption" role="status"></p>
         </form>
+      </section>
+
+      <section id="scenarios" class="panel query" aria-labelledby="scenarios-heading" hidden>
+        <h2 id="scenarios-heading">Explore a sample incident</h2>
+        <p class="muted">These reports use synthetic data. This demo never connects to a Kubernetes cluster.</p>
+        <div class="scenario-controls">
+          <label for="scenario">Incident
+            <select id="scenario" disabled>
+              <option value="oom">Out of memory</option>
+              <option value="probe">Failed liveness probe</option>
+              <option value="image">Image pull blocked</option>
+            </select>
+          </label>
+          <a class="secondary" href="https://github.com/devopsthrones/pod-autopsy#run-with-docker">Run locally with Docker</a>
+        </div>
       </section>
 
       <p id="status" class="status" role="status"></p>
