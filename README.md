@@ -32,6 +32,29 @@ kubectl --context=my-cluster-context get pods -n default
 
 Use `go build -o pod-autopsy .` to create a standalone executable with the UI embedded. The executable still uses `kubectl` for live inspections.
 
+## Run with Docker
+
+```sh
+docker build -t pod-autopsy .
+docker run --rm -p 127.0.0.1:8080:8080 pod-autopsy
+```
+
+Open <http://127.0.0.1:8080> for the sample report. Keep the published port on `127.0.0.1`, and use the same host and container port. The app validates the browser's host and rejects requests for other addresses.
+
+For live inspections, provide a read-only kubeconfig that the container user (UID `10001`) can read and whose API server is reachable from Docker. Use a self-contained kubeconfig with embedded certificate data; cloud exec credential helpers are not included in the image.
+
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 \
+  --mount type=bind,source="$HOME/.kube/pod-autopsy.yaml",target=/kubeconfig,readonly \
+  -e KUBECONFIG=/kubeconfig pod-autopsy -context=my-cluster-context
+```
+
+The image includes `kubectl` 1.36.0. For a different cluster version, rebuild with `--build-arg KUBECTL_VERSION=vX.Y.Z`; `kubectl` should be within one minor version of the API server.
+
+## Continuous integration
+
+GitHub Actions runs the Go race tests, `go vet`, and a JavaScript syntax check on pull requests and pushes to `main`. It also builds the Docker image and starts it temporarily to check the UI, demo API, and bundled `kubectl`. CI does not use cluster credentials, publish images, or deploy to a remote host.
+
 ## Access and privacy
 
 | Kubernetes resource | Required verb | Purpose |
@@ -41,7 +64,7 @@ Use `go build -o pod-autopsy .` to create a standalone executable with the UI em
 | `events` (core API) | `list` | Fetch events filtered by pod UID |
 | `pods/log` | `get` | Fetch previous logs when opted in |
 
-If you can read a pod but cannot list pods, enter its name manually; inspection does not require list access to pods. Events or logs denied by RBAC show as warnings so the pod report remains useful. Logs are off by default and requests are limited to 60 lines and 8 KiB per restarted container. Reports are not persisted or sent to third-party services, but live evidence may contain sensitive material. The server binds only to `127.0.0.1`; do not expose it through a proxy or use it on an untrusted shared machine. It uses the same credentials as your local `kubectl`.
+If you can read a pod but cannot list pods, enter its name manually; inspection does not require list access to pods. Events or logs denied by RBAC show as warnings so the pod report remains useful. Logs are off by default and requests are limited to 60 lines and 8 KiB per restarted container. Reports are not persisted or sent to third-party services, but live evidence may contain sensitive material. The native app binds to `127.0.0.1`; with Docker, publish the port only on `127.0.0.1` on the host. Do not expose the app through a proxy or use it on an untrusted shared machine. It uses the credentials available to its `kubectl` process.
 
 ## Limits
 

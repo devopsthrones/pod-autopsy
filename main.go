@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -155,15 +156,19 @@ func handler(host string, run runner) http.Handler {
 }
 
 func main() {
-	port := flag.Int("port", 8080, "loopback HTTP port (0 picks an available port)")
+	port := flag.Int("port", 8080, "HTTP port (0 picks an available port)")
 	kubeContext := flag.String("context", "", "kubectl context (defaults to the active context)")
 	flag.Parse()
 
-	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", *port))
+	bind := "127.0.0.1"
+	if os.Getenv("POD_AUTOPSY_CONTAINER") == "1" {
+		bind = "0.0.0.0"
+	}
+	listener, err := net.Listen("tcp4", fmt.Sprintf("%s:%d", bind, *port))
 	if err != nil {
 		log.Fatal(err)
 	}
-	host := listener.Addr().String()
+	host := fmt.Sprintf("127.0.0.1:%d", listener.Addr().(*net.TCPAddr).Port)
 	server := &http.Server{
 		Handler:           handler(host, kubectl(*kubeContext)),
 		ReadHeaderTimeout: 5 * time.Second,

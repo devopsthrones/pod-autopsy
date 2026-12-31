@@ -1,0 +1,8 @@
+**
+!go.mod
+!main.go
+!autopsy.go
+!web/
+!web/*.html
+!web/*.css
+!web/*.js
